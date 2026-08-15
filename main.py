@@ -250,7 +250,7 @@ def admin_menu():
                 print("View Order-")
                 order_id = int(input("Order ID: "))
                 order = order_service.get_order(order_id)
-                order_service.display(order)
+                order_service.display_order(order)
             except ValueError as e:
                 print(e)
             except NotExistError as e:

@@ -155,6 +155,27 @@ class OrderService:
 
         return order_history
 
+    def display_order(self,orders):
+            print("                 ORDER                    ")
+            for order in orders:
+                print("===========================================")
+                print(f"\nOrder ID:           {order.order_id}")
+                print(f"Date:               {order.ordered_at}")
+                print(f"Status:             {order.status}")
+                print(f"Total:            ₹ {order.total_amount}")
+                print(f"Discount:         ₹ {order.discount_amount}")
+                print("-------------------------------------------")
+                print(f"Final Amount:     ₹ {order.final_amount}")
+                print("============================================")
+    
+                print("Items-")
+                for item in order.items:
+                    print(f"Product ID:       {item.product_id}")
+                    print(f"Product name:     {item.product_name}")
+                    print(f"Quantity:         {item.quantity}")
+                    print(f"Unit Price:     ₹ {item.unit_price}")
+                    print("-------------------------------------------")
+
     def display_order_history(self,user_id):
         orders = self.order_history(user_id)
         print("                 HISTORY                    ")
