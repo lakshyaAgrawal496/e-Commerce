@@ -1,6 +1,6 @@
 from repository.product_repo import ProductRepo
 from models.product import Product
-from exceptions.exception import *
+from exceptions.exception import ProductSearchError
 
 class ProductService:
     def __init__(self):
@@ -39,7 +39,7 @@ class ProductService:
             f"{'ID':<5}"
             f"{'Name':<20}"
             f"{'Category':<15}"
-            f"{'Description':<65}"
+            f"{'Description':<55}"
             f"{'Price':<10}"
         )
         print("-" * 105)
@@ -47,5 +47,5 @@ class ProductService:
             print(f"{product.product_id:<5}"
                 f"{product.product_name:<20}"
                 f"{product.category:<15}"
-                f"{product.description:<65}"
+                f"{product.description:<55}"
                 f"₹ {product.unit_price:<10}")

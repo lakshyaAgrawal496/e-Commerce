@@ -1,7 +1,7 @@
 from repository.payment_repo import PaymentRepo
 from repository.order_repo import OrderRepo
 from models.payment import Payment
-from exceptions.exception import *
+from exceptions.exception import OrderNotFoundError, PaymentNotFoundError
 
 class PaymentService:
     def __init__(self):
@@ -11,8 +11,8 @@ class PaymentService:
     def process_payment(self, order_id):
         order = self.order_repo.get_order(order_id)
         if order is None:
-            raise ValueError("Order not found")
-        final_amount = order[4]     
+            raise OrderNotFoundError("Order not found")
+        final_amount = order["final_amount"]
 
         method = input("Enter payment method (COD/Card): ").lower().strip()
 
@@ -25,7 +25,7 @@ class PaymentService:
             if not card_no or not pin:
                 raise ValueError("Input field can't be empty")
             if len(card_no)!=10 or len(pin)!=4:
-                print("Invalid card details")
+                raise ValueError("Invalid card details")
             status = "success"
             break
         else:
@@ -43,13 +43,17 @@ class PaymentService:
     def process_refund(self,order_id):
         payment = self.payment_repo.get_payment_by_order(order_id)
         if payment is None:
-            raise ValueError("Payment not exist")
+            raise PaymentNotFoundError("Payment not exist")
         self.update_status(payment[0],"refunded")            #payment id
 
-    def view_details(self,order_id):
+    def view_details(self,order_id,user_id):
+        order = self.order_repo.get_order(order_id)
+        if order is None:
+            raise OrderNotFoundError("Order not exist")
+
         payment = self.payment_repo.get_payment_by_order(order_id)
         if payment is None:
-            raise NotExistError("Order not exist")
+            raise PaymentNotFoundError("Payment not exist for this order")
         return Payment(*payment)
 
     def display(self,payment):
@@ -66,5 +70,3 @@ class PaymentService:
             f"{payment.amount:<20}"
             f"{payment.method:<25}"
             f"{payment.status:<25}")
-        
-

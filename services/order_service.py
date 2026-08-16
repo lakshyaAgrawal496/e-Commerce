@@ -6,7 +6,10 @@ from models.product import Product
 from services.inventory_service import InventoryService
 from services.cart_service import CartService
 from services.payment_service import PaymentService
-from exceptions.exception import *
+from exceptions.exception import (
+    OrderNotFoundError, CartNotFoundError, ProductNotFoundError,
+    NotOwnerError, PaymentNotFoundError,
+)
 
 class OrderService:
     def __init__(self):
@@ -22,19 +25,21 @@ class OrderService:
             raise ValueError("Input field can't be empty")
         order = self.order_repo.get_order(order_id)
         if order is None:
-            raise NotExistError("Order not exist")
+            raise OrderNotFoundError("Order not exist")
         order_items = self.order_repo.get_order_item(order_id)
         items = []
         for item in order_items:
             items.append(OrderItem(*item))
         return Order(*order,items)
 
+    def check_owner(self, order, user_id):
+        if order.user_id != user_id:
+            raise OrderNotFoundError("Order not exist")
+
     def update_status(self, order_id, status):
         if not order_id or not status:
             raise ValueError("Input field can't be empty")
-        order = self.get_order(order_id)            # Calling above fun
-        if order is None:
-            raise NotExistError("Order not found")
+        
         valid_statuses = ["placed","shipped","delivered","cancelled","returned"]
         if status not in valid_statuses:
             raise ValueError("Invalid order status")
@@ -43,16 +48,17 @@ class OrderService:
 
     def calculate_total(self, cart):
         total = 0
-        
+
         for item in cart.items:
             product = self.product_repo.get_product_by_id(item.product_id)
             if product is None:
-                raise ValueError("Product not found")
+                raise ProductNotFoundError("Product not found")
             product = Product(*product)
             total += product.unit_price * item.quantity
         return total
 
-    def calculate_discount(self, total):
+    @staticmethod
+    def calculate_discount(total):
         if total >= 50000:
             return 5000
         elif total >= 30000:
@@ -76,27 +82,18 @@ class OrderService:
         return items
 
     def checkout(self, user_id):
-        cart = self.cart_service.get_cart(user_id)
-        if cart is None:
-            raise ValueError("Cart not found")
-        #Calculate total
+        cart = self.cart_service.get_cart(user_id)  # raises CartNotFoundError itself
         total = self.calculate_total(cart)
-
-        #Calculate discount
         discount = self.calculate_discount(total)
-
-        #Calculate final amount
         final_amount = total - discount
 
         return cart , total , discount , final_amount
 
     def place_order(self,user_id):
         cart , total, discount, final_amount = self.checkout(user_id)
-        if cart is None:
-            raise ValueError("Cart not exist")
         #Create Order object
         order = Order(None,user_id,total,discount,final_amount,"placed",None,[])
- 
+
         #Insert Order
         order_id = self.order_repo.create_order(order)
 
@@ -107,72 +104,87 @@ class OrderService:
 
         #Reduce inventory
         for item in items:
-            self.inventory_service.update_inventory(item.product_id,-item.quantity)
+            self.inventory_service.decrease_inventory(item.product_id,item.quantity)
 
         #Empty cart
         self.cart_repo.clear_cart(cart.cart_id)
 
         return order_id
 
-    def cancel_order(self, order_id):
+    def cancel_order(self, order_id, user_id):
         if not order_id:
             raise ValueError("Order ID can't be empty")
         order = self.get_order(order_id)
-        if order is None:
-            raise NotExistError("Order not found")
+        self.check_owner(order, user_id)
         if order.status != "placed":
             raise ValueError("Only placed orders can be cancelled")
 
         for item in order.items:
-            self.inventory_service.update_inventory(item.product_id,item.quantity)
+            self.inventory_service.increase_inventory(item.product_id,item.quantity)
 
         self.order_repo.update_status(order_id,"cancelled")
+        
         self.payment_service.process_refund(order_id)
-    
-    def order_status(self,order_id):
-        order = self.order_repo.get_order(order_id)
-        if order is None:
-            raise ValueError("Order not exist")
-        return order[5]     #status
+       
+    def order_status(self,order_id,user_id):
+        order = self.get_order(order_id)
+        self.check_owner(order, user_id)
+        return order.status
 
-    def order_history(self,user_id):
+    def build_orders_with_items(self,orders):
+        order_list = []
+        for order in orders:
+            order_id = order["order_id"]
+            order_items = self.order_repo.get_order_item(order_id)
+            
+            items = []
+            for order_item in order_items:
+                items.append(OrderItem(*order_item))
+            
+            order_list.append(Order(*order, items))
+
+        return order_list
+
+    def order_history(self, user_id):
         history = self.order_repo.get_order_history(user_id)
         if not history:
             raise ValueError("No order history available")
-        
-        order_history = []
+        return self.build_orders_with_items(history)
 
-        for item in history:
-            order_id = item[0]
-            order_items = self.order_repo.get_order_item(order_id)
-
-            items = []
-
-            for order_item in order_items:
-                items.append(OrderItem(*order_item))
-
-            order_history.append(Order(*item,items))
-
-        return order_history
-
+    def get_all_orders(self):
+        orders = self.order_repo.get_all_orders()
+        if not orders:
+            raise OrderNotFoundError("No orders have been placed")
+        return self.build_orders_with_items(orders)
+         
+   
     def display_order_history(self,user_id):
         orders = self.order_history(user_id)
         print("                 HISTORY                    ")
         for order in orders:
-            print("===========================================")
-            print(f"\nOrder ID:           {order.order_id}")
-            print(f"Date:               {order.ordered_at}")
-            print(f"Status:             {order.status}")
-            print(f"Total:            ₹ {order.total_amount}")
-            print(f"Discount:         ₹ {order.discount_amount}")
-            print("-------------------------------------------")
-            print(f"Final Amount:     ₹ {order.final_amount}")
-            print("============================================")
+            self.print_order(order)
 
-            print("Items-")
-            for item in order.items:
-                print(f"Product ID:       {item.product_id}")
-                print(f"Product name:     {item.product_name}")
-                print(f"Quantity:         {item.quantity}")
-                print(f"Unit Price:     ₹ {item.unit_price}")
-                print("-------------------------------------------")
+    def display_all_orders(self):
+        orders = self.get_all_orders()
+        print("                 ORDERS                    ")
+        for order in orders:
+            self.print_order(order)
+
+    def print_order(self, order):
+        print("===========================================")
+        print(f"Order ID:           {order.order_id}")
+        print(f"Date:               {order.ordered_at}")
+        print(f"Status:             {order.status}")
+        print(f"Total:            ₹ {order.total_amount}")
+        print(f"Discount:         ₹ {order.discount_amount}")
+        print("-------------------------------------------")
+        print(f"Final Amount:     ₹ {order.final_amount}")
+        print("============================================")
+
+        print("Items-")
+        for item in order.items:
+            print(f"Product ID:       {item.product_id}")
+            print(f"Product name:     {item.product_name}")
+            print(f"Quantity:         {item.quantity}")
+            print(f"Unit Price:     ₹ {item.unit_price}")
+            print("-------------------------------------------")

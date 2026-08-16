@@ -19,6 +19,10 @@ class OrderRepo:
         self.db.cursor.execute('''SELECT * FROM orders WHERE order_id = ?''',(order_id,))  
         return self.db.cursor.fetchone()
 
+    def get_all_orders(self):
+        self.db.cursor.execute('''SELECT * FROM orders''')
+        return self.db.cursor.fetchall()
+
     def get_order_history(self,user_id):
         self.db.cursor.execute('''SELECT * FROM orders WHERE user_id = ?''',(user_id,))
         return self.db.cursor.fetchall()
